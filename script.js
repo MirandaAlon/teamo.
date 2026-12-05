@@ -149,8 +149,8 @@ function generarCorazon() {
 
     const filas = movil ? 95 : 125;
 
-    const escalaX = anchoCorazon * (movil ? 0.043 : 0.047);
-    const escalaY = altoCorazon * (movil ? 0.82 / 29 : 1 / 29);
+   const escalaX = anchoCorazon * 0.047;
+   const escalaY = altoCorazon / 29;
 
     const alturaSuperior = -17;
     const alturaInferior = 12;
