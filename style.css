@@ -1,0 +1,127 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #0a0508;
+    min-height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: Arial, sans-serif;
+}
+
+#particulas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+}
+
+#intro {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #0a0508;
+    z-index: 10;
+    transition: opacity 1.2s ease;
+}
+
+#mensaje {
+    color: #ff6482;
+    font-size: clamp(22px, 5vw, 45px);
+    text-align: center;
+    padding: 20px;
+}
+
+#corazon {
+    position: relative;
+    width: min(95vw, 750px);
+    height: min(80vh, 650px);
+    z-index: 1;
+    animation: latido 1.5s infinite ease-in-out;
+    animation-play-state: paused;
+}
+
+.frase {
+    position: absolute;
+    white-space: nowrap;
+    font-size: clamp(9px, 1.4vw, 15px);
+    font-weight: bold;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 1s ease;
+}
+
+.frase.visible {
+    opacity: 1;
+}
+
+@keyframes latido {
+    0%, 100% {
+        transform: scale(1);
+    }
+
+    25% {
+        transform: scale(1.025);
+    }
+
+    50% {
+        transform: scale(1);
+    }
+
+    75% {
+        transform: scale(1.015);
+    }
+}
+
+@media (max-width: 600px) {
+    #corazon {
+        width: 98vw;
+        height: 65vh;
+    }
+
+    .frase {
+        font-size: 9px;
+    }
+}
+
+.fila {
+    position: absolute;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.fila.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.frase {
+    position: static;
+    display: inline-block;
+    white-space: nowrap;
+    font-family: Arial, sans-serif;
+    font-weight: bold;
+    transform: none;
+    opacity: 1;
+    flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+    .fila {
+        gap: 4px;
+    }
+}
