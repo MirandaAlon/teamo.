@@ -74,10 +74,7 @@ function generarCorazon() {
     corazon.innerHTML = "";
 
     const anchoCorazon = corazon.clientWidth;
-    const altoCorazon = corazon.clientHeight;
-
     const movil = window.innerWidth < 600;
-
     const tamanoFuente = movil ? 8 : 12;
     const espacio = movil ? 4 : 7;
 
@@ -88,87 +85,98 @@ function generarCorazon() {
         medicion.measureText(frase).width
     );
 
-    const filas = movil ? 34 : 46;
+    const filas = movil ? 42 : 58;
+    const yMax = 1.2;
+    const yMin = -1.0;
+    const rangoY = yMax - yMin;
 
     for (let i = 0; i < filas; i++) {
+        const y = yMax - (i / (filas - 1)) * rangoY;
 
-        // Distribución vertical simétrica
-        const y = -1.05 + (i / (filas - 1)) * 2.05;
+        let segmentos = [];
+        let inicio = null;
+        let anterior = -1.3;
 
-        let izquierda = Infinity;
-        let derecha = -Infinity;
+        for (let j = 0; j <= 1600; j++) {
+            const x = -1.3 + (j / 1600) * 2.6;
+            const dentro = dentroCorazon(x, y);
 
-        // Calcular el ancho real de cada fila
-        for (let j = 0; j <= 1200; j++) {
-
-            const x = -1.25 + (j / 1200) * 2.5;
-
-            if (dentroCorazon(x, y)) {
-                izquierda = Math.min(izquierda, x);
-                derecha = Math.max(derecha, x);
+            if (dentro && inicio === null) {
+                inicio = x;
             }
+
+            if (!dentro && inicio !== null) {
+                segmentos.push({
+                    izquierda: inicio,
+                    derecha: anterior
+                });
+                inicio = null;
+            }
+
+            anterior = x;
         }
 
-        if (izquierda === Infinity) continue;
-
-        const posicionIzquierda =
-            ((izquierda + 1.25) / 2.5) * 100;
-
-        const posicionDerecha =
-            ((derecha + 1.25) / 2.5) * 100;
-
-        const anchoDisponible =
-            (posicionDerecha - posicionIzquierda)
-            / 100 * anchoCorazon * 0.96;
-
-        const fila = document.createElement("div");
-
-        fila.className = "fila";
-        fila.style.left = `${posicionIzquierda}%`;
-        fila.style.width = `${posicionDerecha - posicionIzquierda}%`;
-
-        fila.style.top =
-            `${((0.86 - y) / 1.88) * 100}%`;
-
-        let ocupado = 0;
-        let contador = 0;
-
-        while (contador < 100) {
-
-            const disponibles = frases
-                .map((frase, indice) => ({
-                    frase,
-                    ancho: anchos[indice]
-                }))
-                .filter(item =>
-                    ocupado + item.ancho +
-                    (contador > 0 ? espacio : 0)
-                    <= anchoDisponible
-                );
-
-            if (disponibles.length === 0) break;
-
-            const elegido = disponibles[
-                Math.floor(Math.random() * disponibles.length)
-            ];
-
-            const palabra = document.createElement("span");
-
-            palabra.className = "frase";
-            palabra.textContent = elegido.frase;
-
-            palabra.style.color =
-                colores[Math.floor(Math.random() * colores.length)];
-
-            palabra.style.fontSize = `${tamanoFuente}px`;
-
-            fila.appendChild(palabra);
-
-            ocupado += elegido.ancho + espacio;
-            contador++;
+        if (inicio !== null) {
+            segmentos.push({
+                izquierda: inicio,
+                derecha: 1.3
+            });
         }
 
-        corazon.appendChild(fila);
+        segmentos.forEach(segmento => {
+            const izquierda = segmento.izquierda;
+            const derecha = segmento.derecha;
+
+            const posicionIzquierda =
+                ((izquierda + 1.3) / 2.6) * 100;
+
+            const posicionDerecha =
+                ((derecha + 1.3) / 2.6) * 100;
+
+            const anchoDisponible =
+                ((derecha - izquierda) / 2.6) *
+                anchoCorazon * 2.6 * 0.96;
+
+            const fila = document.createElement("div");
+            fila.className = "fila";
+            fila.style.left = `${posicionIzquierda}%`;
+            fila.style.width = `${posicionDerecha - posicionIzquierda}%`;
+            fila.style.top = `${((yMax - y) / rangoY) * 100}%`;
+
+            let ocupado = 0;
+            let contador = 0;
+
+            while (contador < 100) {
+                const disponibles = frases
+                    .map((frase, indice) => ({
+                        frase,
+                        ancho: anchos[indice]
+                    }))
+                    .filter(item =>
+                        ocupado + item.ancho +
+                        (contador > 0 ? espacio : 0) <= anchoDisponible
+                    );
+
+                if (disponibles.length === 0) break;
+
+                const elegido = disponibles[
+                    Math.floor(Math.random() * disponibles.length)
+                ];
+
+                const palabra = document.createElement("span");
+                palabra.className = "frase";
+                palabra.textContent = elegido.frase;
+                palabra.style.color =
+                    colores[Math.floor(Math.random() * colores.length)];
+                palabra.style.fontSize = `${tamanoFuente}px`;
+
+                fila.appendChild(palabra);
+                ocupado += elegido.ancho + espacio;
+                contador++;
+            }
+
+            corazon.appendChild(fila);
+        });
     }
 }
 
