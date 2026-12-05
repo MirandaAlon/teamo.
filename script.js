@@ -27,13 +27,16 @@ const colores = [
 let ancho, alto;
 let timeoutResize = null;
 
-// Canvas de medición (se reutiliza)
-const canvasMedicion = document.createElement("canvas");
-const ctxMedicion = canvasMedicion.getContext("2d");
-
+// 🔧 Escalado para pantallas retina (devicePixelRatio)
 function ajustarCanvas() {
-    ancho = canvas.width = window.innerWidth;
-    alto = canvas.height = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    ancho = window.innerWidth;
+    alto = window.innerHeight;
+    canvas.width = Math.round(ancho * dpr);
+    canvas.height = Math.round(alto * dpr);
+    canvas.style.width = ancho + "px";
+    canvas.style.height = alto + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 ajustarCanvas();
@@ -41,13 +44,10 @@ ajustarCanvas();
 window.addEventListener("resize", () => {
     ajustarCanvas();
 
-    // Regenerar el corazón solo cuando dejen de redimensionar
     clearTimeout(timeoutResize);
     timeoutResize = setTimeout(() => {
         if (corazon.style.display !== "none" && intro.style.display === "none") {
-            generarCorazon();
-            // Volver a mostrar las filas
-            document.querySelectorAll(".fila").forEach(f => f.classList.add("visible"));
+            iniciarCorazon(); // reinicia animación + reconstruye
         }
     }, 250);
 });
@@ -58,8 +58,9 @@ let indiceTexto = 0;
 
 function escribirIntro() {
     if (indiceTexto < textoIntro.length) {
-        mensaje.textContent += textoIntro[indiceTexto];
         indiceTexto++;
+        // 🔧 slice en lugar de acumular strings
+        mensaje.textContent = textoIntro.slice(0, indiceTexto);
         setTimeout(escribirIntro, 65);
     } else {
         setTimeout(() => {
@@ -72,11 +73,39 @@ function escribirIntro() {
     }
 }
 
-// ECUACIÓN DEL CORAZÓN (ajustada para que se vea más corazón)
+// ECUACIÓN DEL CORAZÓN
 function dentroCorazon(x, y) {
-    // Versión un poco más "gordita" y definida
+    // 🔧 a*a*a en lugar de Math.pow(a, 3) (más rápido)
     const a = x * x + y * y - 1;
-    return Math.pow(a, 3) - x * x * y * y * y <= 0;
+    return a * a * a - x * x * y * y * y <= 0;
+}
+
+// 🔧 Medir anchos con un elemento real (usa las mismas reglas CSS que .frase)
+function medirAnchos(tamanoFuente) {
+    const medidor = document.createElement("span");
+    medidor.className = "frase";
+    medidor.style.cssText = `
+        position: absolute;
+        visibility: hidden;
+        white-space: nowrap;
+        pointer-events: none;
+        top: -9999px;
+        left: -9999px;
+        font-size: ${tamanoFuente}px;
+    `;
+    document.body.appendChild(medidor);
+
+    const anchos = frases.map(frase => {
+        medidor.textContent = frase;
+        const cs = getComputedStyle(medidor);
+        const w = medidor.getBoundingClientRect().width
+            + (parseFloat(cs.marginLeft) || 0)
+            + (parseFloat(cs.marginRight) || 0);
+        return w;
+    });
+
+    document.body.removeChild(medidor);
+    return anchos;
 }
 
 // GENERAR CORAZÓN
@@ -90,17 +119,14 @@ function generarCorazon() {
     const tamanoFuente = movil ? 9 : 13;
     const espacio = movil ? 5 : 8;
 
-    ctxMedicion.font = `bold ${tamanoFuente}px Arial`;
+    // 🔧 Anchos medidos con la clase real (.frase) para que coincidan al 100%
+    const anchos = medirAnchos(tamanoFuente);
 
-    const anchos = frases.map(frase => ctxMedicion.measureText(frase).width);
-
-    // Más filas = corazón más definido
     const filas = movil ? 48 : 64;
     const yMax = 1.25;
     const yMin = -1.05;
     const rangoY = yMax - yMin;
 
-    // Menos muestreos = más rápido, suficiente calidad
     const muestras = movil ? 900 : 1100;
 
     for (let i = 0; i < filas; i++) {
@@ -135,8 +161,8 @@ function generarCorazon() {
             const posicionIzquierda = ((izquierda + 1.4) / 2.8) * 100;
             const posicionDerecha = ((derecha + 1.4) / 2.8) * 100;
 
-            // Simplificado y más limpio
-            const anchoDisponible = (derecha - izquierda) * anchoCorazon * 0.94;
+            // 🔧 BUG ARREGLADO: normalizar por el rango total (2.8) antes de pasar a px
+            const anchoDisponible = ((derecha - izquierda) / 2.8) * anchoCorazon * 0.94;
 
             const fila = document.createElement("div");
             fila.className = "fila";
@@ -147,7 +173,8 @@ function generarCorazon() {
             let ocupado = 0;
             let contador = 0;
 
-            while (contador < 80) {
+            // 🔧 límite elevado solo como salvaguarda anti-bucle-infinito
+            while (contador < 500) {
                 const disponibles = frases
                     .map((frase, indice) => ({ frase, ancho: anchos[indice] }))
                     .filter(item => ocupado + item.ancho + (contador > 0 ? espacio : 0) <= anchoDisponible);
@@ -176,6 +203,12 @@ function generarCorazon() {
 
 // APARICIÓN PROGRESIVA
 function iniciarCorazon() {
+    // 🔧 Reinicia la animación CSS (funciona aunque ya estuviera corriendo)
+    corazon.style.animation = "none";
+    void corazon.offsetWidth;          // fuerza reflow
+    corazon.style.animation = "";
+    corazon.style.animationPlayState = "paused";
+
     generarCorazon();
 
     const filas = document.querySelectorAll(".fila");
@@ -189,11 +222,11 @@ function iniciarCorazon() {
                     corazon.style.animationPlayState = "running";
                 }, 800);
             }
-        }, indice * 70); // un poco más rápido
+        }, indice * 70);
     });
 }
 
-// PARTÍCULAS (un poco más vivas)
+// PARTÍCULAS
 const particulas = [];
 
 for (let i = 0; i < 55; i++) {
@@ -202,11 +235,12 @@ for (let i = 0; i < 55; i++) {
         y: Math.random() * window.innerHeight,
         radio: Math.random() * 2.2 + 0.8,
         velocidad: Math.random() * 18 + 7,
-        drift: (Math.random() - 0.5) * 0.4 // se mueven un poquito a los lados
+        drift: (Math.random() - 0.5) * 0.4
     });
 }
 
 function animarParticulas() {
+    // Con setTransform ya aplicado, estas coords son CSS px
     ctx.clearRect(0, 0, ancho, alto);
 
     particulas.forEach(p => {
@@ -218,7 +252,6 @@ function animarParticulas() {
             p.x = Math.random() * ancho;
         }
 
-        // que no se salgan por los lados
         if (p.x < 0) p.x = ancho;
         if (p.x > ancho) p.x = 0;
 
