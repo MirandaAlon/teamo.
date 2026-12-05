@@ -81,31 +81,27 @@ function generarCorazon() {
     const tamanoFuente = movil ? 8 : 12;
     const espacio = movil ? 4 : 7;
 
-    const fuente = `bold ${tamanoFuente}px Arial`;
-
-    const medidor = document.createElement("canvas");
-    const medicion = medidor.getContext("2d");
-
-    medicion.font = fuente;
+    const medicion = document.createElement("canvas").getContext("2d");
+    medicion.font = `bold ${tamanoFuente}px Arial`;
 
     const anchos = frases.map(frase =>
         medicion.measureText(frase).width
     );
 
-    const filas = movil ? 24 : 30;
+    const filas = movil ? 34 : 46;
 
     for (let i = 0; i < filas; i++) {
 
-        const y = -1.02 + (i / (filas - 1)) * 1.88;
+        // Distribución vertical simétrica
+        const y = -1.05 + (i / (filas - 1)) * 2.05;
 
         let izquierda = Infinity;
         let derecha = -Infinity;
 
-        // Encontrar los límites del corazón en esta fila
+        // Calcular el ancho real de cada fila
+        for (let j = 0; j <= 1200; j++) {
 
-        for (let j = 0; j <= 1000; j++) {
-
-            const x = -1.25 + (j / 1000) * 2.5;
+            const x = -1.25 + (j / 1200) * 2.5;
 
             if (dentroCorazon(x, y)) {
                 izquierda = Math.min(izquierda, x);
@@ -128,7 +124,6 @@ function generarCorazon() {
         const fila = document.createElement("div");
 
         fila.className = "fila";
-
         fila.style.left = `${posicionIzquierda}%`;
         fila.style.width = `${posicionDerecha - posicionIzquierda}%`;
 
@@ -137,8 +132,6 @@ function generarCorazon() {
 
         let ocupado = 0;
         let contador = 0;
-
-        // Rellenar la fila sin superponer palabras
 
         while (contador < 100) {
 
