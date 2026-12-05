@@ -25,6 +25,11 @@ const colores = [
 ];
 
 let ancho, alto;
+let timeoutResize = null;
+
+// Canvas de medición (se reutiliza)
+const canvasMedicion = document.createElement("canvas");
+const ctxMedicion = canvasMedicion.getContext("2d");
 
 function ajustarCanvas() {
     ancho = canvas.width = window.innerWidth;
@@ -32,10 +37,22 @@ function ajustarCanvas() {
 }
 
 ajustarCanvas();
-window.addEventListener("resize", ajustarCanvas);
+
+window.addEventListener("resize", () => {
+    ajustarCanvas();
+
+    // Regenerar el corazón solo cuando dejen de redimensionar
+    clearTimeout(timeoutResize);
+    timeoutResize = setTimeout(() => {
+        if (corazon.style.display !== "none" && intro.style.display === "none") {
+            generarCorazon();
+            // Volver a mostrar las filas
+            document.querySelectorAll(".fila").forEach(f => f.classList.add("visible"));
+        }
+    }, 250);
+});
 
 // INTRODUCCIÓN
-
 const textoIntro = "Para ti, en todos los idiomas...";
 let indiceTexto = 0;
 
@@ -43,69 +60,65 @@ function escribirIntro() {
     if (indiceTexto < textoIntro.length) {
         mensaje.textContent += textoIntro[indiceTexto];
         indiceTexto++;
-
         setTimeout(escribirIntro, 65);
     } else {
         setTimeout(() => {
             intro.style.opacity = "0";
-
             setTimeout(() => {
                 intro.style.display = "none";
                 iniciarCorazon();
             }, 1200);
-
         }, 1200);
     }
 }
 
-// ECUACIÓN MATEMÁTICA DEL CORAZÓN
-
+// ECUACIÓN DEL CORAZÓN (ajustada para que se vea más corazón)
 function dentroCorazon(x, y) {
-    const resultado =
-        Math.pow(x * x + y * y - 1, 3)
-        - x * x * Math.pow(y, 3);
-
-    return resultado <= 0;
+    // Versión un poco más "gordita" y definida
+    const a = x * x + y * y - 1;
+    return Math.pow(a, 3) - x * x * y * y * y <= 0;
 }
 
-// DISTRIBUCIÓN INTELIGENTE DE FRASES
-
+// GENERAR CORAZÓN
 function generarCorazon() {
+    if (!corazon) return;
+
     corazon.innerHTML = "";
 
-    const anchoCorazon = corazon.clientWidth;
+    const anchoCorazon = corazon.clientWidth || window.innerWidth * 0.9;
     const movil = window.innerWidth < 600;
-    const tamanoFuente = movil ? 8 : 12;
-    const espacio = movil ? 4 : 7;
+    const tamanoFuente = movil ? 9 : 13;
+    const espacio = movil ? 5 : 8;
 
-    const medicion = document.createElement("canvas").getContext("2d");
-    medicion.font = `bold ${tamanoFuente}px Arial`;
+    ctxMedicion.font = `bold ${tamanoFuente}px Arial`;
 
-    const anchos = frases.map(frase =>
-        medicion.measureText(frase).width
-    );
+    const anchos = frases.map(frase => ctxMedicion.measureText(frase).width);
 
-    const filas = movil ? 42 : 58;
-    const yMax = 1.2;
-    const yMin = -1.0;
+    // Más filas = corazón más definido
+    const filas = movil ? 48 : 64;
+    const yMax = 1.25;
+    const yMin = -1.05;
     const rangoY = yMax - yMin;
+
+    // Menos muestreos = más rápido, suficiente calidad
+    const muestras = movil ? 900 : 1100;
 
     for (let i = 0; i < filas; i++) {
         const y = yMax - (i / (filas - 1)) * rangoY;
 
         let segmentos = [];
         let inicio = null;
-        let anterior = -1.3;
+        let anterior = -1.4;
 
-        for (let j = 0; j <= 1600; j++) {
-            const x = -1.3 + (j / 1600) * 2.6;
+        for (let j = 0; j <= muestras; j++) {
+            const x = -1.4 + (j / muestras) * 2.8;
             const dentro = dentroCorazon(x, y);
 
             if (dentro && inicio === null) {
                 inicio = x;
             }
 
-            if (!dentro && inicio !== null) {
+            if ((!dentro || j === muestras) && inicio !== null) {
                 segmentos.push({
                     izquierda: inicio,
                     derecha: anterior
@@ -116,26 +129,14 @@ function generarCorazon() {
             anterior = x;
         }
 
-        if (inicio !== null) {
-            segmentos.push({
-                izquierda: inicio,
-                derecha: 1.3
-            });
-        }
-
         segmentos.forEach(segmento => {
-            const izquierda = segmento.izquierda;
-            const derecha = segmento.derecha;
+            const { izquierda, derecha } = segmento;
 
-            const posicionIzquierda =
-                ((izquierda + 1.3) / 2.6) * 100;
+            const posicionIzquierda = ((izquierda + 1.4) / 2.8) * 100;
+            const posicionDerecha = ((derecha + 1.4) / 2.8) * 100;
 
-            const posicionDerecha =
-                ((derecha + 1.3) / 2.6) * 100;
-
-            const anchoDisponible =
-                ((derecha - izquierda) / 2.6) *
-                anchoCorazon * 2.6 * 0.96;
+            // Simplificado y más limpio
+            const anchoDisponible = (derecha - izquierda) * anchoCorazon * 0.94;
 
             const fila = document.createElement("div");
             fila.className = "fila";
@@ -146,28 +147,19 @@ function generarCorazon() {
             let ocupado = 0;
             let contador = 0;
 
-            while (contador < 100) {
+            while (contador < 80) {
                 const disponibles = frases
-                    .map((frase, indice) => ({
-                        frase,
-                        ancho: anchos[indice]
-                    }))
-                    .filter(item =>
-                        ocupado + item.ancho +
-                        (contador > 0 ? espacio : 0) <= anchoDisponible
-                    );
+                    .map((frase, indice) => ({ frase, ancho: anchos[indice] }))
+                    .filter(item => ocupado + item.ancho + (contador > 0 ? espacio : 0) <= anchoDisponible);
 
                 if (disponibles.length === 0) break;
 
-                const elegido = disponibles[
-                    Math.floor(Math.random() * disponibles.length)
-                ];
+                const elegido = disponibles[Math.floor(Math.random() * disponibles.length)];
 
                 const palabra = document.createElement("span");
                 palabra.className = "frase";
                 palabra.textContent = elegido.frase;
-                palabra.style.color =
-                    colores[Math.floor(Math.random() * colores.length)];
+                palabra.style.color = colores[Math.floor(Math.random() * colores.length)];
                 palabra.style.fontSize = `${tamanoFuente}px`;
 
                 fila.appendChild(palabra);
@@ -175,13 +167,14 @@ function generarCorazon() {
                 contador++;
             }
 
-            corazon.appendChild(fila);
+            if (fila.children.length > 0) {
+                corazon.appendChild(fila);
+            }
         });
     }
 }
 
 // APARICIÓN PROGRESIVA
-
 function iniciarCorazon() {
     generarCorazon();
 
@@ -194,23 +187,22 @@ function iniciarCorazon() {
             if (indice === filas.length - 1) {
                 setTimeout(() => {
                     corazon.style.animationPlayState = "running";
-                }, 1000);
+                }, 800);
             }
-
-        }, indice * 100);
+        }, indice * 70); // un poco más rápido
     });
 }
 
-// PARTÍCULAS FLOTANTES
-
+// PARTÍCULAS (un poco más vivas)
 const particulas = [];
 
-for (let i = 0; i < 45; i++) {
+for (let i = 0; i < 55; i++) {
     particulas.push({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
-        radio: Math.random() * 2 + 1,
-        velocidad: Math.random() * 20 + 8
+        radio: Math.random() * 2.2 + 0.8,
+        velocidad: Math.random() * 18 + 7,
+        drift: (Math.random() - 0.5) * 0.4 // se mueven un poquito a los lados
     });
 }
 
@@ -219,16 +211,20 @@ function animarParticulas() {
 
     particulas.forEach(p => {
         p.y -= p.velocidad / 60;
+        p.x += p.drift;
 
-        if (p.y < 0) {
-            p.y = alto;
+        if (p.y < -10) {
+            p.y = alto + 10;
             p.x = Math.random() * ancho;
         }
 
+        // que no se salgan por los lados
+        if (p.x < 0) p.x = ancho;
+        if (p.x > ancho) p.x = 0;
+
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radio, 0, Math.PI * 2);
-
-        ctx.fillStyle = "rgba(100, 35, 50, 0.8)";
+        ctx.fillStyle = "rgba(255, 80, 100, 0.55)";
         ctx.fill();
     });
 
@@ -236,4 +232,4 @@ function animarParticulas() {
 }
 
 animarParticulas();
-escribirIntro();x
+escribirIntro();
