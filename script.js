@@ -25,222 +25,252 @@ const colores = [
 ];
 
 let ancho, alto;
-let timeoutResize = null;
+let temporizadorResize;
 
-// 🔧 Escalado para pantallas retina (devicePixelRatio)
 function ajustarCanvas() {
     const dpr = window.devicePixelRatio || 1;
+
     ancho = window.innerWidth;
     alto = window.innerHeight;
-    canvas.width = Math.round(ancho * dpr);
-    canvas.height = Math.round(alto * dpr);
+
+    canvas.width = ancho * dpr;
+    canvas.height = alto * dpr;
+
     canvas.style.width = ancho + "px";
     canvas.style.height = alto + "px";
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 ajustarCanvas();
 
-window.addEventListener("resize", () => {
-    ajustarCanvas();
-
-    clearTimeout(timeoutResize);
-    timeoutResize = setTimeout(() => {
-        if (corazon.style.display !== "none" && intro.style.display === "none") {
-            iniciarCorazon(); // reinicia animación + reconstruye
-        }
-    }, 250);
-});
-
 // INTRODUCCIÓN
+
 const textoIntro = "Para ti, en todos los idiomas...";
 let indiceTexto = 0;
 
 function escribirIntro() {
     if (indiceTexto < textoIntro.length) {
         indiceTexto++;
-        // 🔧 slice en lugar de acumular strings
         mensaje.textContent = textoIntro.slice(0, indiceTexto);
+
         setTimeout(escribirIntro, 65);
     } else {
         setTimeout(() => {
             intro.style.opacity = "0";
+
             setTimeout(() => {
                 intro.style.display = "none";
                 iniciarCorazon();
             }, 1200);
+
         }, 1200);
     }
 }
 
-// ECUACIÓN DEL CORAZÓN
-function dentroCorazon(x, y) {
-    // 🔧 a*a*a en lugar de Math.pow(a, 3) (más rápido)
-    const a = x * x + y * y - 1;
-    return a * a * a - x * x * y * y * y <= 0;
+// FORMA MATEMÁTICA DEL CORAZÓN
+
+function puntoCorazon(t) {
+    const x = 16 * Math.pow(Math.sin(t), 3);
+
+    const y = -(
+        13 * Math.cos(t) -
+        5 * Math.cos(2 * t) -
+        2 * Math.cos(3 * t) -
+        Math.cos(4 * t)
+    );
+
+    return { x, y };
 }
 
-// 🔧 Medir anchos con un elemento real (usa las mismas reglas CSS que .frase)
-function medirAnchos(tamanoFuente) {
+// CALCULAR LOS EXTREMOS DE CADA FILA
+
+function limitesFila(y) {
+    let izquierda = Infinity;
+    let derecha = -Infinity;
+
+    const muestras = 2000;
+
+    for (let i = 0; i <= muestras; i++) {
+        const t = (i / muestras) * Math.PI * 2;
+        const punto = puntoCorazon(t);
+
+        if (punto.y >= y - 0.15 && punto.y <= y + 0.15) {
+            izquierda = Math.min(izquierda, punto.x);
+            derecha = Math.max(derecha, punto.x);
+        }
+    }
+
+    if (izquierda === Infinity) return null;
+
+    return { izquierda, derecha };
+}
+
+// MEDIR FRASES
+
+function medirFrases(tamano) {
     const medidor = document.createElement("span");
-    medidor.className = "frase";
+
     medidor.style.cssText = `
         position: absolute;
         visibility: hidden;
         white-space: nowrap;
-        pointer-events: none;
-        top: -9999px;
-        left: -9999px;
-        font-size: ${tamanoFuente}px;
+        font-weight: bold;
+        font-family: Arial, sans-serif;
+        font-size: ${tamano}px;
     `;
+
     document.body.appendChild(medidor);
 
-    const anchos = frases.map(frase => {
+    const medidas = frases.map(frase => {
         medidor.textContent = frase;
-        const cs = getComputedStyle(medidor);
-        const w = medidor.getBoundingClientRect().width
-            + (parseFloat(cs.marginLeft) || 0)
-            + (parseFloat(cs.marginRight) || 0);
-        return w;
+        return medidor.getBoundingClientRect().width;
     });
 
-    document.body.removeChild(medidor);
-    return anchos;
+    medidor.remove();
+
+    return medidas;
 }
 
 // GENERAR CORAZÓN
-function generarCorazon() {
-    if (!corazon) return;
 
+function generarCorazon() {
     corazon.innerHTML = "";
 
-    const anchoCorazon = corazon.clientWidth || window.innerWidth * 0.9;
     const movil = window.innerWidth < 600;
+
+    const anchoCorazon = corazon.clientWidth;
+    const altoCorazon = corazon.clientHeight;
+
     const tamanoFuente = movil ? 9 : 13;
-    const espacio = movil ? 5 : 8;
+    const separacion = movil ? 5 : 8;
 
-    // 🔧 Anchos medidos con la clase real (.frase) para que coincidan al 100%
-    const anchos = medirAnchos(tamanoFuente);
+    const medidas = medirFrases(tamanoFuente);
 
-    const filas = movil ? 48 : 64;
-    const yMax = 1.25;
-    const yMin = -1.05;
-    const rangoY = yMax - yMin;
+    const filas = movil ? 95 : 125;
 
-    const muestras = movil ? 900 : 1100;
+    const escalaX = anchoCorazon * 0.047;
+    const escalaY = altoCorazon / 29;
+
+    const alturaSuperior = -17;
+    const alturaInferior = 12;
+
+    let indiceFrase = Math.floor(Math.random() * frases.length);
 
     for (let i = 0; i < filas; i++) {
-        const y = yMax - (i / (filas - 1)) * rangoY;
+        const y = alturaSuperior +
+            (i / (filas - 1)) *
+            (alturaInferior - alturaSuperior);
 
-        let segmentos = [];
-        let inicio = null;
-        let anterior = -1.4;
+        const limites = limitesFila(y);
 
-        for (let j = 0; j <= muestras; j++) {
-            const x = -1.4 + (j / muestras) * 2.8;
-            const dentro = dentroCorazon(x, y);
+        if (!limites) continue;
 
-            if (dentro && inicio === null) {
-                inicio = x;
+        const izquierda = anchoCorazon / 2 +
+            limites.izquierda * escalaX;
+
+        const derecha = anchoCorazon / 2 +
+            limites.derecha * escalaX;
+
+        const anchoDisponible = derecha - izquierda;
+
+        const fila = document.createElement("div");
+        fila.className = "fila";
+
+        fila.style.left = izquierda + "px";
+        fila.style.top =
+            (altoCorazon / 2 + y * escalaY) + "px";
+
+        fila.style.width = anchoDisponible + "px";
+
+        let ocupado = 0;
+        let intentos = 0;
+
+        while (intentos < 150) {
+            const indice = indiceFrase % frases.length;
+            const anchoFrase = medidas[indice];
+
+            const espacioNecesario =
+                anchoFrase + (ocupado > 0 ? separacion : 0);
+
+            if (ocupado + espacioNecesario > anchoDisponible) {
+                break;
             }
 
-            if ((!dentro || j === muestras) && inicio !== null) {
-                segmentos.push({
-                    izquierda: inicio,
-                    derecha: anterior
-                });
-                inicio = null;
-            }
+            const palabra = document.createElement("span");
 
-            anterior = x;
+            palabra.className = "frase";
+            palabra.textContent = frases[indice];
+            palabra.style.fontSize = tamanoFuente + "px";
+
+            palabra.style.color =
+                colores[Math.floor(Math.random() * colores.length)];
+
+            fila.appendChild(palabra);
+
+            ocupado += espacioNecesario;
+            indiceFrase++;
+            intentos++;
         }
 
-        segmentos.forEach(segmento => {
-            const { izquierda, derecha } = segmento;
-
-            const posicionIzquierda = ((izquierda + 1.4) / 2.8) * 100;
-            const posicionDerecha = ((derecha + 1.4) / 2.8) * 100;
-
-            // 🔧 BUG ARREGLADO: normalizar por el rango total (2.8) antes de pasar a px
-            const anchoDisponible = ((derecha - izquierda) / 2.8) * anchoCorazon * 0.94;
-
-            const fila = document.createElement("div");
-            fila.className = "fila";
-            fila.style.left = `${posicionIzquierda}%`;
-            fila.style.width = `${posicionDerecha - posicionIzquierda}%`;
-            fila.style.top = `${((yMax - y) / rangoY) * 100}%`;
-
-            let ocupado = 0;
-            let contador = 0;
-
-            // 🔧 límite elevado solo como salvaguarda anti-bucle-infinito
-            while (contador < 500) {
-                const disponibles = frases
-                    .map((frase, indice) => ({ frase, ancho: anchos[indice] }))
-                    .filter(item => ocupado + item.ancho + (contador > 0 ? espacio : 0) <= anchoDisponible);
-
-                if (disponibles.length === 0) break;
-
-                const elegido = disponibles[Math.floor(Math.random() * disponibles.length)];
-
-                const palabra = document.createElement("span");
-                palabra.className = "frase";
-                palabra.textContent = elegido.frase;
-                palabra.style.color = colores[Math.floor(Math.random() * colores.length)];
-                palabra.style.fontSize = `${tamanoFuente}px`;
-
-                fila.appendChild(palabra);
-                ocupado += elegido.ancho + espacio;
-                contador++;
-            }
-
-            if (fila.children.length > 0) {
-                corazon.appendChild(fila);
-            }
-        });
+        if (fila.children.length > 0) {
+            corazon.appendChild(fila);
+        }
     }
 }
 
 // APARICIÓN PROGRESIVA
-function iniciarCorazon() {
-    // 🔧 Reinicia la animación CSS (funciona aunque ya estuviera corriendo)
-    corazon.style.animation = "none";
-    void corazon.offsetWidth;          // fuerza reflow
-    corazon.style.animation = "";
-    corazon.style.animationPlayState = "paused";
 
+function iniciarCorazon() {
     generarCorazon();
 
-    const filas = document.querySelectorAll(".fila");
+    corazon.style.animation = "none";
+    void corazon.offsetWidth;
+    corazon.style.animation = "";
+
+    corazon.style.animationPlayState = "paused";
+
+    const filas = Array.from(
+        corazon.querySelectorAll(".fila")
+    );
 
     filas.forEach((fila, indice) => {
         setTimeout(() => {
-            fila.classList.add("visible");
+            fila.querySelectorAll(".frase").forEach(palabra => {
+                palabra.classList.add("visible");
+            });
 
             if (indice === filas.length - 1) {
                 setTimeout(() => {
                     corazon.style.animationPlayState = "running";
                 }, 800);
             }
-        }, indice * 70);
+
+        }, indice * 25);
     });
 }
 
 // PARTÍCULAS
+
 const particulas = [];
 
-for (let i = 0; i < 55; i++) {
-    particulas.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        radio: Math.random() * 2.2 + 0.8,
-        velocidad: Math.random() * 18 + 7,
-        drift: (Math.random() - 0.5) * 0.4
-    });
+function crearParticulas() {
+    particulas.length = 0;
+
+    for (let i = 0; i < 55; i++) {
+        particulas.push({
+            x: Math.random() * ancho,
+            y: Math.random() * alto,
+            radio: Math.random() * 2.2 + 0.8,
+            velocidad: Math.random() * 18 + 7,
+            drift: (Math.random() - 0.5) * 0.4
+        });
+    }
 }
 
+crearParticulas();
+
 function animarParticulas() {
-    // Con setTransform ya aplicado, estas coords son CSS px
     ctx.clearRect(0, 0, ancho, alto);
 
     particulas.forEach(p => {
@@ -257,12 +287,28 @@ function animarParticulas() {
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radio, 0, Math.PI * 2);
+
         ctx.fillStyle = "rgba(255, 80, 100, 0.55)";
         ctx.fill();
     });
 
     requestAnimationFrame(animarParticulas);
 }
+
+// AJUSTAR AL CAMBIAR DE TAMAÑO
+
+window.addEventListener("resize", () => {
+    ajustarCanvas();
+    crearParticulas();
+
+    clearTimeout(temporizadorResize);
+
+    temporizadorResize = setTimeout(() => {
+        if (intro.style.display === "none") {
+            iniciarCorazon();
+        }
+    }, 300);
+});
 
 animarParticulas();
 escribirIntro();
